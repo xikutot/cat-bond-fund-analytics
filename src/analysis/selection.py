@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from math import isfinite
 
 import pandas as pd
 
-from analysis import columns as col, utils
+from analysis import columns as col
+from analysis import utils
 
 
 def _exposure_metric(
@@ -46,11 +46,8 @@ def scorecard(
     financing_spread: float,
     equity_weight: float,
     cta_weight: float,
-    min_months: int,
-    min_cat_t: float,
-    max_control_t: float,
 ) -> pd.DataFrame:
-    """Turn exposure estimates and net returns into a pass/fail screening table."""
+    """Turn exposure estimates and net returns into screening metrics."""
     utils.expect_columns(excess_panel, [*funds, col.MSCI_ACWI_INDEX, col.SG_CTA_INDEX])
 
     net_excess = utils.expect(excess_panel.loc[:, list(funds)], pd.DataFrame)
@@ -76,44 +73,20 @@ def scorecard(
     for label, (frame, factor, column) in metrics.items():
         data[label] = _exposure_metric(frame, factor, column).reindex(data.index)
 
-    reasons: list[str] = []
-    for fund, record in zip(data.index, data.to_dict(orient="records")):
-        found: list[str] = []
-
-        if utils.as_float(record[col.MONTHS], label=f"Months for {fund}") < min_months:
-            found.append("short history")
-
-        cat_t = utils.as_float(record[col.CAT_T], label=f"Cat t for {fund}")
-        if not isfinite(cat_t) or cat_t < min_cat_t:
-            found.append("no reliable CAT exposure")
-
-        controls = []
-        for column, reason in (
-            (col.MSCI_T, "MSCI exposure"),
-            (col.CTA_T, "CTA exposure"),
-        ):
-            value = utils.as_float(record[column], label=f"{column} for {fund}")
-            controls.append((reason, value))
-
-        if any(not isfinite(value) for _, value in controls):
-            found.append("control exposure unverified")
-        for reason, value in controls:
-            if isfinite(value) and abs(value) > max_control_t:
-                found.append(reason)
-
-        financed = utils.as_float(
-            record[col.FINANCED_EXCESS], label=f"Financed excess for {fund}"
-        )
-        if not isfinite(financed) or financed <= 0:
-            found.append("below financing hurdle")
-
-        reasons.append("; ".join(found) if found else "passes")
-
-    data[col.DECISION] = [
-        col.REJECT if reason != "passes" else col.PASS for reason in reasons
-    ]
-    data[col.REASON] = reasons
     return data.reset_index()
+
+
+def apply_checks(card: pd.DataFrame, checks: pd.DataFrame) -> pd.DataFrame:
+    """Attach Decision and Reason from failed-check columns."""
+    reasons = checks.apply(
+        lambda row: "; ".join(row.index[row]) or "passes", axis=1
+    )
+    screened = card.copy()
+    screened[col.DECISION] = [
+        col.PASS if reason == "passes" else col.REJECT for reason in reasons
+    ]
+    screened[col.REASON] = reasons
+    return screened
 
 
 def scorecard_view(

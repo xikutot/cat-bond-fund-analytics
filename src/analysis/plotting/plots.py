@@ -109,10 +109,11 @@ def rolling_returns_heatmap(
 def correlation_heatmap(
     frame: pd.DataFrame,
     *,
-    columns: Sequence[str] | None = None,
+    rows: Sequence[str],
+    columns: Sequence[str],
     title: str = "Correlation matrix",
 ) -> Figure:
-    values, bucket_values = views.correlation_view(frame, columns)
+    values, bucket_values = views.correlation_view(frame, rows=rows, columns=columns)
     display = values.rename(
         columns=lambda name: shorten(str(name), width=18, placeholder="…")
         if name

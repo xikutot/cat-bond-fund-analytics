@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -9,41 +8,11 @@ import statsmodels.api as sm
 from numpy.typing import NDArray
 from statsmodels.regression.linear_model import RegressionResultsWrapper
 
-from analysis import columns as col, utils
-from analysis.data import factors as data_factors
-
+from analysis import columns as col
+from analysis import utils
 
 type _Fit = tuple[pd.DataFrame, RegressionResultsWrapper]
 type _Mask = pd.Index | NDArray[np.bool_]
-
-
-@dataclass(frozen=True)
-class ExposureStudy:
-    funds: tuple[str, ...]
-    sample: pd.DataFrame
-    sd: pd.Series
-    cat: pd.DataFrame
-    control: pd.DataFrame
-
-    def expanding(self, *, anchor: str, min_obs: int) -> pd.DataFrame:
-        return expanding_exposures(
-            self.sample,
-            funds=self.funds,
-            target=col.CAT_PC1_EXCESS,
-            sd=self.sd,
-            end=anchor,
-            min_obs=min_obs,
-        )
-
-    def rolling(self, *, anchor: str, window: int) -> pd.DataFrame:
-        return rolling_exposures(
-            self.sample,
-            funds=self.funds,
-            target=col.CAT_PC1_EXCESS,
-            sd=self.sd,
-            end=anchor,
-            window=window,
-        )
 
 
 def _through(frame: pd.DataFrame, end: str | pd.Timestamp | None) -> pd.DataFrame:
@@ -309,40 +278,6 @@ def rolling_exposures(
         min_obs=window if min_obs is None else min_obs,
         maxlags=maxlags,
     )
-
-
-def exposures(
-    panels: Mapping[str, pd.DataFrame],
-    funds: Sequence[str],
-    factor_columns: Mapping[str, str],
-    representations: Sequence[str],
-    *,
-    anchor: str,
-    min_months: int,
-    control_min_months: int,
-) -> ExposureStudy:
-    factor_panel = data_factors.panel(panels, factor_columns)
-    sd = factor_sds(
-        factor_panel,
-        tuple(str(name) for name in factor_panel if name != col.CASH),
-        end=anchor,
-    )
-    sample = panels[col.TOTAL_RETURNS][list(funds)].join(factor_panel, how="inner")
-    cat = representation_exposures(
-        sample,
-        funds=funds,
-        factors=representations,
-        sd=sd,
-        min_obs=min_months,
-    )
-    control = factor_exposures(
-        sample,
-        funds=funds,
-        factors=tuple(factor_columns),
-        sd=sd,
-        min_obs=control_min_months,
-    )
-    return ExposureStudy(tuple(funds), sample, sd, cat, control)
 
 
 def exposure_table(

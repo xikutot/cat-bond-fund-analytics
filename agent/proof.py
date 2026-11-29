@@ -149,8 +149,7 @@ def main():
         PROOF.parent.mkdir(parents=True, exist_ok=True)
         PROOF.write_text(text)
 
-    stamp = "AGENTS.md check: " + ("FRICTION" if friction else "PASS")
-    lines = ["---", stamp, f"receipt: {receipt(text)}"]
+    lines = ["---", f"AGENTS.md receipt: {receipt(text)}"]
     lines += [f"- {item}" for item in friction]
     print("\n".join(lines))
 

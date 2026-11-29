@@ -35,24 +35,21 @@ def significance_stars(p: float) -> str:
 
 def correlation_view(
     frame: pd.DataFrame,
-    columns: Sequence[str] | None,
+    *,
+    rows: Sequence[str],
+    columns: Sequence[str],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    data = frame if columns is None else frame.loc[:, columns]
-    fund_columns = list(data.columns)
-    index_columns = [
-        name for name in frame.columns if name in col.ASSET_CLASS_COLUMNS
-    ]
-    names = [*fund_columns, *index_columns]
-    order = [*fund_columns, "", *index_columns]
+    data = frame.loc[:, list(columns)]
+    names = list(rows)
     values = pd.DataFrame(
         {name: data.corrwith(frame[name], axis=0) for name in names}
-    ).T.reindex(index=order, columns=fund_columns)
+    ).T.reindex(index=names, columns=list(columns))
     overlap_counts = pd.DataFrame(
         {
             name: data.notna().mul(frame[name].notna(), axis=0).sum()
             for name in names
         }
-    ).T.reindex(index=order, columns=fund_columns)
+    ).T.reindex(index=names, columns=list(columns))
     if values.empty:
         raise ValueError("No correlations available.")
     return values, overlap_counts
