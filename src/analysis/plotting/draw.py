@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -36,7 +36,10 @@ def symlog_ticks(norm: Normalize) -> list[float] | None:
 
 def log_ticks(norm: LogNorm) -> list[float]:
     """Return the scale's limits plus the usual subdivisions of each decade."""
-    low, high = float(norm.vmin), float(norm.vmax)
+    vmin, vmax = norm.vmin, norm.vmax
+    if vmin is None or vmax is None:
+        raise ValueError("LogNorm needs vmin and vmax")
+    low, high = float(vmin), float(vmax)
     locator = LogLocator(base=10, subs="all")
     values = [value for value in locator.tick_values(low, high) if low <= value <= high]
     return sorted({low, high, *values})
@@ -58,10 +61,12 @@ def lines(
     ylabel: str,
     percent: bool = False,
     logy: bool = False,
+    colors: Mapping[str, str] | None = None,
     figsize: tuple[float, float] = (15, 7),
 ) -> Figure:
     fig, ax = plt.subplots(figsize=figsize)
-    series.plot(ax=ax)
+    color = None if colors is None else [colors[name] for name in series.columns]
+    series.plot(ax=ax, color=color)
 
     ax.set(ylabel=ylabel, xlabel="")
     ax.set_title(title, fontsize=TITLE_SIZE)

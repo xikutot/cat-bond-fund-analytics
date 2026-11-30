@@ -23,6 +23,14 @@ def excess(returns: pd.DataFrame, cash: pd.Series) -> pd.DataFrame:
     return returns.add(1).div(aligned, axis="index").sub(1)
 
 
+def log_excess(excess_returns: pd.DataFrame) -> pd.DataFrame:
+    """Convert geometric cash excess into continuously compounded space."""
+    values = np.log1p(excess_returns)
+    if np.isinf(values.to_numpy(dtype=float)).any():
+        raise ValueError("Cash excess must exceed -100% for a log return")
+    return values
+
+
 class PanelBuilder(Protocol):
     name: str
     file_name: str | None

@@ -25,62 +25,62 @@ def _max_drawdown(returns: pd.Series) -> float:
     return float((growth / growth.cummax() - 1).min() * 100)
 
 
-def _covariance(returns: pd.Series, proxy: pd.Series) -> float:
-    values = utils.expect(returns.dropna(), pd.Series)
-    aligned = proxy.reindex(values.index)
-    pair = pd.concat([values, aligned], axis=1).dropna()
-    if pair.empty:
-        return float("nan")
-    return float(pair.iloc[:, 0].cov(pair.iloc[:, 1]))
+def _purity(
+    exposures: pd.DataFrame,
+    *,
+    funds: Sequence[str],
+) -> pd.DataFrame:
+    """Weigh CAT/ILS PC1 impact against the gross impact of non-CAT PCs."""
+    impacts = utils.expect(
+        exposures.pivot(index=col.FUND, columns=col.FACTOR, values=col.IMPACT_PER_SD),
+        pd.DataFrame,
+    ).reindex(index=list(funds))
+    utils.expect_columns(impacts, [col.CAT_PC1.label, *col.NON_CAT_SERIES])
+
+    cat = impacts[col.CAT_PC1.label]
+    # CAT/ILS PC2 measures a CAT-bond-versus-ILS tilt, not non-CAT exposure.
+    gross = impacts.loc[:, list(col.NON_CAT_SERIES)].abs().sum(axis=1)
+    return pd.DataFrame(
+        {
+            col.CAT_IMPACT: cat,
+            col.NON_CAT_IMPACT: gross,
+            col.CAT_PURITY: cat / gross.where(gross > 0),
+        }
+    )
 
 
 def scorecard(
     *,
     excess_panel: pd.DataFrame,
     funds: Sequence[str],
-    cat_exposures: pd.DataFrame,
-    control_exposures: pd.DataFrame,
-    target: str,
-    plenum: str,
-    intelligence: str,
+    pc_exposures: pd.DataFrame,
     financing_spread: float,
-    equity_weight: float,
-    cta_weight: float,
 ) -> pd.DataFrame:
-    """Turn exposure estimates and net returns into screening metrics."""
-    utils.expect_columns(excess_panel, [*funds, col.MSCI_ACWI_INDEX, col.SG_CTA_INDEX])
+    """Turn PC exposures and net returns into screening metrics."""
+    utils.expect_columns(excess_panel, list(funds))
 
     net_excess = utils.expect(excess_panel.loc[:, list(funds)], pd.DataFrame)
-    equity = utils.expect(excess_panel[col.MSCI_ACWI_INDEX], pd.Series)
-    cta = utils.expect(excess_panel[col.SG_CTA_INDEX], pd.Series)
-    proxy = utils.expect(equity_weight * equity + cta_weight * cta, pd.Series)
 
     data = pd.DataFrame(index=pd.Index(list(funds), name=col.FUND))
-    data[col.MONTHS] = net_excess.notna().sum()
+    months = _exposure_metric(
+        pc_exposures, col.CAT_PC1.label, col.OBSERVATIONS
+    ).reindex(data.index)
+    data[col.MONTHS] = months.fillna(0).astype(int)
     data[col.NET_EXCESS] = net_excess.mean() * 1200
     data[col.FINANCED_EXCESS] = data[col.NET_EXCESS] - financing_spread * 100
-    data[col.COV_PROXY] = net_excess.apply(_covariance, args=(proxy,)) * 1200
     data[col.MAX_DRAWDOWN] = net_excess.apply(_max_drawdown)
-
-    metrics = {
-        col.CAT_BETA: (cat_exposures, target, col.COEFFICIENT),
-        col.CAT_T: (cat_exposures, target, col.T_STAT),
-        col.PLENUM_BETA: (cat_exposures, plenum, col.COEFFICIENT),
-        col.ILS_BETA: (cat_exposures, intelligence, col.COEFFICIENT),
-        col.MSCI_T: (control_exposures, col.MSCI_EXCESS, col.T_STAT),
-        col.CTA_T: (control_exposures, col.SG_CTA_EXCESS, col.T_STAT),
-    }
-    for label, (frame, factor, column) in metrics.items():
-        data[label] = _exposure_metric(frame, factor, column).reindex(data.index)
+    data[col.CAT_T] = _exposure_metric(
+        pc_exposures, col.CAT_PC1.label, col.T_STAT
+    ).reindex(data.index)
+    for label, values in _purity(pc_exposures, funds=funds).items():
+        data[label] = values
 
     return data.reset_index()
 
 
 def apply_checks(card: pd.DataFrame, checks: pd.DataFrame) -> pd.DataFrame:
     """Attach Decision and Reason from failed-check columns."""
-    reasons = checks.apply(
-        lambda row: "; ".join(row.index[row]) or "passes", axis=1
-    )
+    reasons = checks.apply(lambda row: "; ".join(row.index[row]) or "passes", axis=1)
     screened = card.copy()
     screened[col.DECISION] = [
         col.PASS if reason == "passes" else col.REJECT for reason in reasons

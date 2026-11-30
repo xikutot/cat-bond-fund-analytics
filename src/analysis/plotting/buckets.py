@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
-from matplotlib.colors import to_rgb
+from matplotlib.colors import Normalize, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
 
@@ -165,6 +165,7 @@ def bucketed_matrix(
     color_label: str,
     unit: str,
     header: str,
+    norm: Normalize | None = None,
     figsize: tuple[float, float] = (14, 8),
 ) -> Figure:
     """Draw a matrix whose cell squares encode bucketed values."""
@@ -176,6 +177,7 @@ def bucketed_matrix(
         title=title,
         color_label=color_label,
         cmap="RdBu_r",
+        norm=norm,
     )
     matrix.set_aspect("equal")
     fig.tight_layout()

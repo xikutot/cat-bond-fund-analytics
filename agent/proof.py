@@ -28,7 +28,7 @@ REPORT = json.loads("""
     "collaboration.correction": "<reason>",
     "collaboration.friction": "<reason>",
     "collaboration.reporting": "<reason>",
-    "collaboration.completion": "<reason>"
+    "collaboration.review": "<reason>"
   },
   "friction": [
     {"class": "<rule|gap>", "trigger": "<trigger>", "update": "<smallest useful update>"}

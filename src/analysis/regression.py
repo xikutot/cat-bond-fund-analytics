@@ -1,18 +1,28 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from numpy.typing import NDArray
 from statsmodels.regression.linear_model import RegressionResultsWrapper
 
 from analysis import columns as col
 from analysis import utils
+from analysis.data import factors as data_factors
+from analysis.data import panels as data_panels
 
 type _Fit = tuple[pd.DataFrame, RegressionResultsWrapper]
-type _Mask = pd.Index | NDArray[np.bool_]
+
+MAXLAGS: int = 3
+
+
+@dataclass(frozen=True)
+class PCStudy:
+    pca: data_factors.GroupPCA
+    sd: pd.Series
+    exposures: pd.DataFrame
 
 
 def _through(frame: pd.DataFrame, end: str | pd.Timestamp | None) -> pd.DataFrame:
@@ -26,12 +36,10 @@ def _through(frame: pd.DataFrame, end: str | pd.Timestamp | None) -> pd.DataFram
 def factor_sds(
     frame: pd.DataFrame,
     factors: Sequence[str],
-    *,
-    end: str | pd.Timestamp | None = None,
 ) -> pd.Series:
     """Factor volatilities on one common sample, used for all exposure scales."""
     utils.expect_columns(frame, list(factors))
-    data = _through(frame, end)[list(factors)].dropna()
+    data = frame[list(factors)].dropna()
     sds = utils.expect(data.std(ddof=1), pd.Series)
     finite = utils.expect(np.isfinite(sds), pd.Series)
     invalid = utils.expect(sds[sds.isna() | ~finite | (sds <= 0)], pd.Series)
@@ -46,7 +54,6 @@ def _fit(
     name: str,
     factors: Sequence[str],
     min_obs: int,
-    maxlags: int,
 ) -> _Fit | None:
     columns = [name, *factors]
     sample = utils.expect(frame[columns].dropna(), pd.DataFrame)
@@ -56,7 +63,7 @@ def _fit(
     result = sm.OLS(
         sample[name],
         sm.add_constant(sample[list(factors)]),
-    ).fit(cov_type="HAC", cov_kwds={"maxlags": maxlags})
+    ).fit(cov_type="HAC", cov_kwds={"maxlags": MAXLAGS})
     return sample, result
 
 
@@ -66,31 +73,19 @@ def _exposure_rows(
     funds: Sequence[str],
     factors: Sequence[str],
     sd: pd.Series,
-    cash: str,
     min_obs: int,
-    maxlags: int,
 ) -> list[dict[str, object]]:
-    all_factors = [cash, *factors]
-    utils.expect_columns(frame, [*funds, *all_factors])
+    utils.expect_columns(frame, [*funds, *factors])
     missing_sd = [factor for factor in factors if factor not in sd.index]
     if missing_sd:
         raise ValueError(f"Missing factor SDs: {missing_sd}")
 
     rows: list[dict[str, object]] = []
     for fund in funds:
-        fit = _fit(
-            frame,
-            name=fund,
-            factors=all_factors,
-            min_obs=min_obs,
-            maxlags=maxlags,
-        )
+        fit = _fit(frame, name=fund, factors=factors, min_obs=min_obs)
         if fit is None:
             continue
         _, result = fit
-
-        cash_beta = utils.as_float(result.params[cash], label=f"Cash beta for {fund}")
-        cash_p = utils.as_float(result.pvalues[cash], label=f"{col.CASH_P} for {fund}")
         observations = int(
             utils.as_float(result.nobs, label=f"{col.OBSERVATIONS} for {fund}")
         )
@@ -116,168 +111,53 @@ def _exposure_rows(
                     ),
                     col.OBSERVATIONS: observations,
                     col.R2: r2,
-                    col.CASH_BETA: cash_beta,
-                    col.CASH_P: cash_p,
                 }
             )
 
     return rows
 
 
-def factor_exposures(
+def pc_exposures(
     frame: pd.DataFrame,
     *,
     funds: Sequence[str],
     factors: Sequence[str],
     sd: pd.Series,
-    cash: str = col.CASH,
-    min_obs: int = 60,
-    maxlags: int = 3,
+    min_obs: int,
 ) -> pd.DataFrame:
-    """Full-sample exposures using one fixed factor SD for every fund."""
-    if cash in factors:
-        raise ValueError(f"{cash!r} belongs in `cash`, not `factors`")
+    """Log-space fund regressions on PCs, with no cash regressor."""
+    if col.CASH in factors:
+        raise ValueError(f"{col.CASH!r} is already inside each cash-excess input")
     rows = _exposure_rows(
         frame,
         funds=funds,
         factors=factors,
         sd=sd,
-        cash=cash,
         min_obs=min_obs,
-        maxlags=maxlags,
     )
     return pd.DataFrame(rows, columns=list(col.EXPOSURE_COLUMNS))
 
 
-def representation_exposures(
-    frame: pd.DataFrame,
-    *,
+def pc_study(
+    panels: Mapping[str, pd.DataFrame],
     funds: Sequence[str],
-    factors: Sequence[str],
-    sd: pd.Series,
-    cash: str = col.CASH,
-    min_obs: int = 36,
-    maxlags: int = 3,
-) -> pd.DataFrame:
-    """Separate simple regressions for alternative CAT/ILS representations."""
-    frames = [
-        factor_exposures(
-            frame,
-            funds=funds,
-            factors=(factor,),
-            sd=sd,
-            cash=cash,
-            min_obs=min_obs,
-            maxlags=maxlags,
-        )
-        for factor in factors
-    ]
-    return pd.concat(frames, ignore_index=True)
-
-
-def _window_rows(
-    frame: pd.DataFrame,
     *,
-    funds: Sequence[str],
-    target: str,
-    sd: pd.Series,
-    cash: str,
-    windows: Sequence[tuple[str, _Mask]],
+    anchor: str,
     min_obs: int,
-    maxlags: int,
-) -> pd.DataFrame:
-    rows: list[dict[str, object]] = []
-    for label, mask in windows:
-        for row in _exposure_rows(
-            frame.loc[mask],
-            funds=funds,
-            factors=(target,),
-            sd=sd,
-            cash=cash,
-            min_obs=min_obs,
-            maxlags=maxlags,
-        ):
-            row[col.FACTOR] = label
-            rows.append(row)
-    return pd.DataFrame(rows, columns=list(col.EXPOSURE_COLUMNS))
-
-
-def expanding_exposures(
-    frame: pd.DataFrame,
-    *,
-    funds: Sequence[str],
-    target: str,
-    sd: pd.Series,
-    cash: str = col.CASH,
-    end: str | pd.Timestamp | None = None,
-    min_obs: int = 36,
-    maxlags: int = 3,
-) -> pd.DataFrame:
-    """Exposures over windows expanding through each calendar year-end."""
-    data = _through(frame, end)
-    if data.empty:
-        raise ValueError("No observations before the requested end date")
-
-    index = utils.expect(data.index, pd.DatetimeIndex)
-    anchor = utils.expect(index[-1], pd.Timestamp)
-    years = sorted({int(stamp.year) for stamp in index})
-    windows: list[tuple[str, _Mask]] = []
-    for year in years:
-        year_end = utils.expect(pd.Timestamp(year, 12, 31), pd.Timestamp)
-        end_date = min(year_end, anchor)
-        label = f"{year} YTD" if year == anchor.year else str(year)
-        windows.append((label, index <= end_date))
-
-    return _window_rows(
-        data,
+) -> PCStudy:
+    """Build group PCs through anchor and regress fund log cash excess on them."""
+    pca = data_factors.group_pca(panels)
+    log_funds = data_panels.log_excess(panels[col.CASH_EXCESS][list(funds)])
+    sample = _through(log_funds.join(pca.scores, how="inner"), anchor)
+    sd = factor_sds(sample, col.PC_SERIES)
+    exposures = pc_exposures(
+        sample,
         funds=funds,
-        target=target,
+        factors=col.PC_SERIES,
         sd=sd,
-        cash=cash,
-        windows=windows,
         min_obs=min_obs,
-        maxlags=maxlags,
     )
-
-
-def rolling_exposures(
-    frame: pd.DataFrame,
-    *,
-    funds: Sequence[str],
-    target: str,
-    sd: pd.Series,
-    cash: str = col.CASH,
-    end: str | pd.Timestamp | None = None,
-    window: int = 36,
-    min_obs: int | None = None,
-    maxlags: int = 3,
-) -> pd.DataFrame:
-    """Exposures over fixed-length windows ending at each calendar year-end."""
-    data = _through(frame, end)
-    if data.empty:
-        raise ValueError("No observations before the requested end date")
-
-    index = utils.expect(data.index, pd.DatetimeIndex)
-    anchor = utils.expect(index[-1], pd.Timestamp)
-    years = sorted({int(stamp.year) for stamp in index})
-    windows: list[tuple[str, _Mask]] = []
-    for year in years:
-        year_end = utils.expect(pd.Timestamp(year, 12, 31), pd.Timestamp)
-        end_date = min(year_end, anchor)
-        start_date = end_date - pd.DateOffset(months=window)
-        label = f"{year} YTD" if year == anchor.year else str(year)
-        windows.append((label, (index > start_date) & (index <= end_date)))
-
-    return _window_rows(
-        data,
-        funds=funds,
-        target=target,
-        sd=sd,
-        cash=cash,
-        windows=windows,
-        min_obs=window if min_obs is None else min_obs,
-        maxlags=maxlags,
-    )
+    return PCStudy(pca, sd, exposures)
 
 
 def exposure_table(
@@ -299,17 +179,3 @@ def exposure_table(
     if sort_by is not None:
         table = table.sort_values(sort_by, ascending=ascending)
     return table.round(decimals)
-
-
-def control_diagnostics(
-    exposures: pd.DataFrame,
-    *,
-    decimals: int = 3,
-    sort_by: str = col.R2,
-) -> pd.DataFrame:
-    """Return one row of control-regression diagnostics per fund."""
-    data = exposures.drop_duplicates(col.FUND).set_index(col.FUND)
-    selected = utils.expect(
-        data.loc[:, list(col.CONTROL_DIAGNOSTICS)], pd.DataFrame
-    )
-    return selected.sort_values(sort_by, ascending=False).round(decimals)

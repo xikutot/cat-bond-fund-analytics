@@ -3,7 +3,7 @@ from textwrap import shorten
 
 import matplotlib.pyplot as plt
 import pandas as pd
-from matplotlib.colors import Colormap, Normalize
+from matplotlib.colors import Colormap, Normalize, to_hex
 from matplotlib.figure import Figure
 from matplotlib.ticker import (
     FormatStrFormatter,
@@ -12,11 +12,71 @@ from matplotlib.ticker import (
     PercentFormatter,
 )
 
+from analysis import columns as col
 from analysis.plotting import buckets, draw, output, views
 
 
 def _return_format() -> Formatter:
     return PercentFormatter(xmax=1, decimals=1)
+
+
+def _shade_groups(
+    groups: Sequence[tuple[Sequence[str], str, tuple[float, float]]],
+) -> dict[str, str]:
+    """Shade named series within colormap ranges, rejecting duplicate names."""
+    colors: dict[str, str] = {}
+    for names, cmap_name, (low, high) in groups:
+        cmap = plt.get_cmap(cmap_name)
+        for position, name in enumerate(names):
+            name = str(name)
+            if name in colors:
+                raise ValueError(f"Duplicate series name: {name}")
+            shade = low + (high - low) * position / max(len(names) - 1, 1)
+            colors[name] = to_hex(cmap(shade))
+    return colors
+
+
+def _factor_colors(names: Sequence[str]) -> dict[str, str] | None:
+    """Shade known factors by class, leaving unknown series to matplotlib."""
+    factors = {factor.label: factor for factor in col.FACTORS}
+    if any(name not in factors for name in names):
+        return None
+
+    groups: dict[col.FactorGroup, list[str]] = {}
+    for name in names:
+        groups.setdefault(factors[name].group, []).append(name)
+    return _shade_groups(
+        [(members, group.cmap, (0.45, 0.95)) for group, members in groups.items()]
+    )
+
+
+def grouped_lines(
+    groups: Sequence[tuple[pd.DataFrame, str, tuple[float, float]]],
+    *,
+    title: str,
+    ylabel: str,
+    start: str | pd.Timestamp | None = None,
+) -> Figure:
+    """Draw arbitrary series groups, shading each group on its own colormap."""
+    if not groups:
+        raise ValueError("At least one series group is needed")
+
+    frames = [frame for frame, _, _ in groups]
+    colors = _shade_groups(
+        [
+            (list(frame.columns), cmap_name, bounds)
+            for frame, cmap_name, bounds in groups
+        ]
+    )
+
+    values = pd.concat(frames, axis=1).sort_index()
+    if start is not None:
+        values = values.loc[pd.Timestamp(start) :]
+    if values.empty:
+        raise ValueError("No observations for grouped lines")
+
+    fig = draw.lines(values, title=title, ylabel=ylabel, colors=colors)
+    return output.show(fig)
 
 
 def _time_heatmap(
@@ -82,6 +142,7 @@ def rolling_returns(
         title=title.format(window=window),
         ylabel=f"Rolling {window}-month return",
         percent=True,
+        colors=_factor_colors(list(values.columns)),
     )
     return output.show(fig)
 
@@ -106,6 +167,20 @@ def rolling_returns_heatmap(
     )
 
 
+def _correlation_view(
+    frame: pd.DataFrame,
+    rows: Sequence[str],
+    columns: Sequence[str],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    values, bucket_values = views.correlation_view(frame, rows=rows, columns=columns)
+    display = values.rename(
+        columns=lambda name: shorten(str(name), width=18, placeholder="…")
+        if name
+        else ""
+    )
+    return display, bucket_values
+
+
 def correlation_heatmap(
     frame: pd.DataFrame,
     *,
@@ -113,12 +188,27 @@ def correlation_heatmap(
     columns: Sequence[str],
     title: str = "Correlation matrix",
 ) -> Figure:
-    values, bucket_values = views.correlation_view(frame, rows=rows, columns=columns)
-    display = values.rename(
-        columns=lambda name: shorten(str(name), width=18, placeholder="…")
-        if name
-        else ""
+    display, _ = _correlation_view(frame, rows, columns)
+    fig, ax = plt.subplots(figsize=(14, max(8, len(display.index) * 0.32)))
+    draw.heatmap(
+        display,
+        ax,
+        title=title,
+        color_label="Correlation",
+        cmap="RdBu_r",
+        norm=Normalize(vmin=-1.0, vmax=1.0),
     )
+    return output.show(fig)
+
+
+def bucketed_correlation_heatmap(
+    frame: pd.DataFrame,
+    *,
+    rows: Sequence[str],
+    columns: Sequence[str],
+    title: str = "Correlation matrix",
+) -> Figure:
+    display, bucket_values = _correlation_view(frame, rows, columns)
     fig = buckets.bucketed_matrix(
         display,
         bucket_values=bucket_values,
@@ -126,27 +216,30 @@ def correlation_heatmap(
         color_label="Correlation",
         unit=" mo",
         header="Overlap",
-        figsize=(14, max(8, len(values.index) * 0.32)),
+        norm=Normalize(vmin=-1.0, vmax=1.0),
+        figsize=(14, max(8, len(display.index) * 0.32)),
     )
     return output.show(fig)
 
 
-def factor_exposure_heatmap(
+def bucketed_exposure_heatmap(
     exposures: pd.DataFrame,
     *,
     sort_funds: bool = True,
     title: str = "Factor exposures",
+    color_label: str = "pp per 1 SD factor move (fixed common-window SD)",
 ) -> Figure:
-    values, labels = views.exposure_view(exposures, sort_funds=sort_funds)
-    fig, ax = plt.subplots(figsize=(15, max(7, len(values) * 0.45)))
-    draw.heatmap(
-        values,
-        ax,
+    """Show exposure colours with cell size encoding observation length."""
+    view = views.exposure_view(exposures, sort_funds=sort_funds)
+    fig = buckets.bucketed_matrix(
+        view.impacts,
+        bucket_values=view.observations,
         title=title,
-        color_label="pp per 1 SD factor move (fixed common-window SD)",
-        cmap="RdBu_r",
+        color_label=color_label,
+        unit=" mo",
+        header="Observations",
+        figsize=(15, max(7, len(view.impacts) * 0.45)),
     )
-    draw.annotate(ax, labels)
     return output.show(fig)
 
 

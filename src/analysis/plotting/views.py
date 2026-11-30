@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -6,11 +7,9 @@ import pandas as pd
 from analysis import columns as col
 from analysis import utils
 
-SIGNIFICANCE_LEVELS: tuple[tuple[float, str], ...] = (
-    (0.01, "***"),
-    (0.05, "**"),
-    (0.10, "*"),
-)
+class ExposureView(NamedTuple):
+    impacts: pd.DataFrame
+    observations: pd.DataFrame
 
 
 def window(
@@ -24,13 +23,6 @@ def window(
     if start is not None:
         data = data.loc[pd.Timestamp(start) :]
     return data
-
-
-def significance_stars(p: float) -> str:
-    for threshold, stars in SIGNIFICANCE_LEVELS:
-        if p < threshold:
-            return stars
-    return ""
 
 
 def correlation_view(
@@ -59,9 +51,10 @@ def exposure_view(
     exposures: pd.DataFrame,
     *,
     sort_funds: bool,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ExposureView:
     utils.expect_columns(
-        exposures, (col.FUND, col.FACTOR, col.IMPACT_PER_SD, col.P_VALUE)
+        exposures,
+        (col.FUND, col.FACTOR, col.IMPACT_PER_SD, col.OBSERVATIONS),
     )
     if exposures.empty:
         raise ValueError("No factor exposures available for the heatmap.")
@@ -70,21 +63,17 @@ def exposure_view(
     impacts = exposures.pivot(
         index=col.FUND, columns=col.FACTOR, values=col.IMPACT_PER_SD
     ).reindex(columns=factors)
-    pvalues = exposures.pivot(
-        index=col.FUND, columns=col.FACTOR, values=col.P_VALUE
+    observations = exposures.pivot(
+        index=col.FUND, columns=col.FACTOR, values=col.OBSERVATIONS
     ).reindex(columns=factors)
 
     if sort_funds:
         strength = impacts.abs().max(axis=1)
         order = strength.sort_values(ascending=False, kind="stable").index
         impacts = impacts.loc[order]
-        pvalues = pvalues.loc[order]
+        observations = observations.loc[order]
 
-    labels = impacts.map(lambda value: f"{value:+.1f}") + pvalues.map(
-        significance_stars
-    )
-    formatted = labels.where(np.isfinite(impacts), "")
-    return impacts, formatted
+    return ExposureView(impacts, observations)
 
 
 def anchored_growth(
