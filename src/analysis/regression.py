@@ -158,13 +158,18 @@ def exposure_table(
     sort_by: str | None = None,
     ascending: bool = True,
 ) -> pd.DataFrame:
-    """Return exposure values as a fund-by-factor presentation table."""
+    """Return exposure values as a fund-by-factor table in first-seen factor order."""
+    factors = exposures[col.FACTOR].drop_duplicates().tolist()
     table = utils.expect(
-        exposures.pivot(index=col.FUND, columns=col.FACTOR, values=values[0]),
+        exposures.pivot(
+            index=col.FUND, columns=col.FACTOR, values=values[0]
+        ).reindex(columns=factors),
         pd.DataFrame,
     )
     for value in values[1:]:
-        part = exposures.pivot(index=col.FUND, columns=col.FACTOR, values=value)
+        part = exposures.pivot(
+            index=col.FUND, columns=col.FACTOR, values=value
+        ).reindex(columns=factors)
         table = table.join(part.add_suffix(f" {value}"))
     if sort_by is not None:
         table = table.sort_values(sort_by, ascending=ascending)

@@ -364,12 +364,14 @@ def pc_inputs(
         rolling_scores[[pc.label for pc in col.principal_components_for(group)]],
         pd.DataFrame,
     )
-    return grouped_lines(
+    figure = grouped_lines(
         (
             (members, group.cmap, (0.35, 0.65)),
             (components, "Greys", (0.45, 0.90)),
         ),
         title=f"{group.name}: {window}-month rolling log cash-excess inputs and PCs",
-        ylabel=f"{window}-month rolling log cash excess",
+        ylabel=f"{window}-month rolling cash excess (log scale)",
         start=start,
     )
+    draw.log_percent_ticks(figure.axes[0])
+    return figure

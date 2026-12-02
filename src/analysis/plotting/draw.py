@@ -63,6 +63,24 @@ def subplots(*, figsize: tuple[float, float]) -> tuple[Figure, Axes]:
     return fig, ax
 
 
+def log_percent_ticks(ax: Axes, *, count: int = 8) -> None:
+    """Place log-return ticks at round simple-return percentages."""
+    low, high = ax.get_ylim()
+    simple_low, simple_high = np.expm1([low, high])
+    levels = np.asarray(
+        MaxNLocator(nbins=count).tick_values(simple_low, simple_high),
+        dtype=float,
+    )
+    visible = levels[(levels > -1) & (levels >= simple_low) & (levels <= simple_high)]
+    labels = [
+        f"{level:.0%}"
+        if np.isclose(level * 100, round(level * 100))
+        else f"{level:.1%}"
+        for level in visible
+    ]
+    ax.set_yticks(np.log1p(visible), labels=labels)
+
+
 def lines(
     series: pd.DataFrame,
     *,
