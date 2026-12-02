@@ -207,3 +207,15 @@ def load(directory: Path) -> Sources:
         asset_classes=ASSET_CLASSES.load(raw),
         gsw_yields=GSW_YIELDS.load(raw),
     )
+
+
+# ---------------------------------------------------------------------------
+# Fund-universe helper
+# ---------------------------------------------------------------------------
+def print_excluded_funds_mask(columns: pd.Index) -> None:
+    """Print a ready-to-paste EXCLUDED_FUNDS tuple for the fund columns."""
+    print("EXCLUDED_FUNDS = (")
+    ordered = sorted(columns)
+    for name in ordered:
+        print(f'    # "{name}",')
+    print(")")

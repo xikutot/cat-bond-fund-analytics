@@ -1,0 +1,10 @@
+Principal component,Plenum CAT Bond Excess,With Intelligence ILS Excess,UST 3Y Excess,UST 5Y Excess,UST 10Y Excess,UST 30Y Excess,MSCI ACWI Excess,SG Trend Excess,SG CTA Excess,Cash weight,Variance explained,Factor SD
+CAT/ILS PC1,0.559,0.829,,,,,,,,-1.388,0.92,0.0128
+CAT/ILS PC2,0.829,-0.559,,,,,,,,-0.269,0.08,0.0038
+UST PC1,,,0.062,0.132,0.317,0.937,,,,-1.448,0.951,0.07
+UST PC2,,,0.269,0.473,0.766,-0.343,,,,-1.164,0.043,0.0129
+UST PC3,,,0.596,0.587,-0.544,0.062,,,,-0.701,0.006,0.0035
+UST PC4,,,0.754,-0.644,0.131,-0.004,,,,-0.236,0.0,0.0009
+Equity PC1,,,,,,,1.0,,,-1.0,1.0,0.0408
+Trend PC1,,,,,,,,0.813,0.582,-1.395,0.987,0.04
+Trend PC2,,,,,,,,-0.582,0.813,-0.231,0.013,0.0045

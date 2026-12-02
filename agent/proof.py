@@ -1,10 +1,11 @@
-"""Validate an AGENTS.md report, write human-readable JSON proof, and print the stamp.
+"""Validate an AGENTS.md report, save it as proof.json, and print the stamp.
 
-The accepted input is exactly the JSON printed by --example, with each
-placeholder reason and friction field replaced. The generator supplies time;
---from-proof verifies the saved stamp from proof.json without rewriting it.
+Run with --help for usage and the exact stdin syntax. ``--from-proof`` prints
+the saved stamp again without rewriting it. ``--review`` prints the saved
+proof.json, which is only the input already submitted.
 """
 
+import argparse
 import hashlib
 import json
 import sys
@@ -46,6 +47,46 @@ FRICTION_CLASSES = {"rule", "gap"}
 GROUP_COUNT, GROUP_WIDTH = 2, 3
 RECEIPT_CHARS = GROUP_COUNT * GROUP_WIDTH
 PROOF = Path("/home/ws/.opencode/plan/proof.json")
+
+
+class _Parser(argparse.ArgumentParser):
+    """Print the full help, not just a usage line, on a syntax error."""
+
+    def error(self, message):
+        self.print_help(sys.stderr)
+        self.exit(2, f"\n{self.prog}: error: {message}\n")
+
+
+def build_parser():
+    parser = _Parser(
+        prog="python3 agent/proof.py",
+        description=(
+            "Validate an AGENTS.md report, save it as proof.json, "
+            "and print the receipt stamp."
+        ),
+        epilog=(
+            "Input syntax for the default command (stdin, exactly these keys):\n"
+            f"{json.dumps(REPORT, indent=2)}\n\n"
+            "Exit status: 0 on success, 2 on a command syntax error, "
+            "1 on invalid input."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--from-proof",
+        action="store_true",
+        help="print the saved stamp again without rewriting proof.json",
+    )
+    group.add_argument(
+        "--review",
+        action="store_true",
+        help=(
+            "print the saved proof.json; it is only your submitted input "
+            "plus its timestamp, with no additional information"
+        ),
+    )
+    return parser
 
 
 def timestamp():
@@ -132,12 +173,14 @@ def receipt(text):
 
 
 def main():
-    flags = set(sys.argv[1:])
-    if "--example" in flags:
-        print(json.dumps(REPORT, indent=2))
+    args = build_parser().parse_args()
+
+    if args.review:
+        text, _ = load_proof()
+        print(text)
         return
-    from_proof = "--from-proof" in flags
-    if from_proof:
+
+    if args.from_proof:
         text, friction = load_proof()
     else:
         report = json.load(sys.stdin)

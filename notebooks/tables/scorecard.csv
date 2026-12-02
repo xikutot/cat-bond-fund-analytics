@@ -1,0 +1,25 @@
+Fund,Months,Net excess (pp),Financed excess (pp),Financed max DD (pp),CAT/ILS PC1 t,CAT/ILS PC1 impact (pp),Non-CAT gross impact (pp),CAT ratio,Decision,Reason
+Lumyna - Twelve Capital Parametric ILS Fund,20,5.119,4.397,-0.637,,,,,Reject,short history; no reliable CAT exposure
+Twelve Alliance Dynamic ILS Fund,30,5.899,5.179,-1.31,,,,,Reject,short history; no reliable CAT exposure
+Fermat UCITS Cat Bond Fund,30,6.757,6.037,-1.41,,,,,Reject,short history; no reliable CAT exposure
+Tenax ILS UCITS Fund,32,7.74,7.019,-2.003,,,,,Reject,short history; no reliable CAT exposure
+Icosa Cat Bond Fund,32,5.399,4.68,-0.546,,,,,Reject,short history; no reliable CAT exposure
+Mosaic ILS Fund,41,8.148,7.429,-4.942,9.601,1.913,0.23,8.309,Pass,passes
+Franklin Cat Bond UCITS Fund,62,4.134,3.41,-4.93,9.104,0.512,0.149,3.426,Pass,passes
+Plenum CAT Bond Dynamic Fund,63,5.324,4.599,-7.594,42.254,0.844,0.098,8.642,Pass,passes
+Twelve Cat Bond Fund,68,4.6,3.874,-5.612,8.512,0.564,0.206,2.736,Pass,passes
+Plenum Insurance Capital Fund,75,4.939,4.21,-13.027,12.291,0.851,0.493,1.725,Pass,passes
+Maneki Cat Bond Fund,84,6.07,5.339,-4.412,14.212,0.493,0.305,1.615,Pass,passes
+Euler (Lux) ILS Low Volatility Plus Fund,93,2.705,1.976,-5.861,10.885,0.763,0.075,10.209,Pass,passes
+Euler (Lux) ILS Balanced Fund,110,0.913,0.184,-24.922,6.015,1.374,0.329,4.173,Pass,passes
+Solidum Event Linked Securities Fund Limited - SAC Fund 3,115,5.202,4.47,-13.424,6.649,1.186,0.223,5.328,Pass,passes
+AXA IM WAVe Cat Bonds Fund,116,3.239,2.508,-4.93,22.234,0.553,0.34,1.629,Pass,passes
+Securis Catastrophe Bond Fund,126,3.41,2.678,-6.484,12.359,0.66,0.094,7.001,Pass,passes
+Euler (Lux) Cat Bond Fund,127,2.679,1.947,-7.272,9.516,0.724,0.087,8.322,Pass,passes
+Leadenhall UCITS ILS Fund,128,3.794,3.061,-11.954,2.827,0.517,0.819,0.632,Reject,non-CAT PCs outweigh CAT/ILS PC1
+Schroder GAIA Cat Bond,154,3.317,2.582,-9.675,12.497,0.951,0.162,5.86,Pass,passes
+LGT (Lux) I – Cat Bond Fund,167,2.837,2.101,-5.293,5.023,0.32,0.104,3.072,Pass,passes
+GAM Swiss Re Cat Bond,173,4.615,3.877,-6.613,11.07,0.75,0.1,7.472,Pass,passes
+Plenum CAT Bond Defensive Fund,176,2.853,2.117,-7.652,7.558,0.568,0.084,6.76,Pass,passes
+Solidum Cat Bond Fund,187,3.596,2.858,-7.865,13.576,0.879,0.105,8.355,Pass,passes
+Solidum Event Linked Securities Fund Limited - SAC Fund 2,187,5.073,4.335,-13.198,9.192,1.275,0.285,4.47,Pass,passes

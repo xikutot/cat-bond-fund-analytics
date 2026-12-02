@@ -1,7 +1,6 @@
 from itertools import pairwise
 from typing import NamedTuple
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -170,7 +169,7 @@ def bucketed_matrix(
 ) -> Figure:
     """Draw a matrix whose cell squares encode bucketed values."""
     scale = BucketScale(bucket_values, unit=unit)
-    fig, matrix = plt.subplots(figsize=figsize)
+    fig, matrix = draw.subplots(figsize=figsize)
     image = draw.heatmap(
         data,
         matrix,

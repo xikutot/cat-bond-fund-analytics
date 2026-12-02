@@ -1,20 +1,28 @@
 # Cat-Bond Fund Analysis
 
-A collection of fund metadata, reported fund and index returns, and original charts derived from the collected data.
+After putting publicly reported cat bond and private ILS fund returns on a comparable fee basis, do any funds deliver a real CAT/ILS exposure that survives financing and is not just equity, rates or CTA beta?
+
+The analysis is in [`notebooks/analysis.ipynb`](notebooks/analysis.ipynb). It is the source of truth for the method and results; this README covers setup, data provenance, and license. The decision table is [`notebooks/tables/scorecard.csv`](notebooks/tables/scorecard.csv). This is research, not investment advice.
 
 ## Setup
 
+Install [uv](https://docs.astral.sh/uv/), then:
+
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync
 uv run nbstripout --install
+git config filter.nbstripout.extrakeys metadata.kernelspec
 ```
 
-## Sources
+Open [`notebooks/analysis.ipynb`](notebooks/analysis.ipynb) in Jupyter or VS Code, select the environment created by `uv sync`, and run all cells.
 
-The CSVs include URLs to potentially relevant source documents for reference and verification. Their inclusion does not imply that any particular figure was obtained from that source.
+The last two commands install and configure the commit filter, which keeps execution metadata and untagged outputs out of the committed notebook.
 
-## Reuse and third-party rights
+## Data and sources
+
+[`data/raw/`](data/raw) holds the collected source data. Running the notebook writes derived panels to [`data/processed/`](data/processed), figures to [`notebooks/figures/`](notebooks/figures), and tables to [`notebooks/tables/`](notebooks/tables). The raw CSVs include source URLs where available, for reference and verification. Their inclusion does not imply that any particular figure was obtained from that source.
+
+## License and third-party rights
 
 CC0 1.0 applies only to copyright and related rights, if any, that I hold in my own contributions to this repository, including my original charts, documentation, and any rights I hold in the selection or arrangement of the compilation. See [LICENSE](LICENSE).
 

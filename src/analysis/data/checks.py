@@ -25,9 +25,8 @@ def summarize(
     deviations: pd.DataFrame, tol: float = TOL_PP
 ) -> tuple[pd.DataFrame, pd.Series]:
     absolute = deviations.abs()
-    flags = absolute.stack().loc[lambda values: values > tol].sort_values(
-        ascending=False
-    )
+    stacked = utils.expect(deviations.stack(), pd.Series)
+    flags = stacked.loc[stacked.abs() > tol].sort_values(key=abs, ascending=False)
 
     summary = pd.DataFrame(
         {
