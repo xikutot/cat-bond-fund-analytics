@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -10,27 +9,37 @@ from statsmodels.regression.linear_model import RegressionResultsWrapper
 
 from analysis import columns as col
 from analysis import utils
-from analysis.data import factors as data_factors
 from analysis.data import panels as data_panels
-
-type _Fit = tuple[pd.DataFrame, RegressionResultsWrapper]
 
 MAXLAGS: int = 3
 
 
-@dataclass(frozen=True)
-class PCStudy:
-    pca: data_factors.GroupPCA
-    sd: pd.Series
-    exposures: pd.DataFrame
+def fund_sample(
+    scores: pd.DataFrame,
+    excess: pd.DataFrame,
+    *,
+    funds: Sequence[str],
+    anchor: str,
+) -> pd.DataFrame:
+    """Fund log cash excess joined with PC scores, through the anchor."""
+    log_funds = data_panels.log_excess(
+        utils.expect(excess[list(funds)], pd.DataFrame)
+    )
+    return data_panels.through(log_funds.join(scores, how="inner"), anchor)
 
 
-def _through(frame: pd.DataFrame, end: str | pd.Timestamp | None) -> pd.DataFrame:
-    data = frame.sort_index()
-    if end is None:
-        return data
-    cutoff = pd.Timestamp(end) + pd.offsets.MonthEnd(0)
-    return data.loc[data.index <= cutoff]
+def usable_months(
+    scores: pd.DataFrame,
+    excess: pd.DataFrame,
+    *,
+    funds: Sequence[str],
+    anchor: str,
+) -> pd.Series:
+    """Count each fund's months with every PC present, through the anchor."""
+    sample = fund_sample(scores, excess, funds=funds, anchor=anchor)
+    complete = sample[list(scores.columns)].notna().all(axis=1)
+    months = sample[list(funds)].notna().mul(complete, axis="index").sum()
+    return utils.expect(months.rename(col.MONTHS), pd.Series)
 
 
 def factor_sds(
@@ -54,7 +63,7 @@ def _fit(
     name: str,
     factors: Sequence[str],
     min_obs: int,
-) -> _Fit | None:
+) -> RegressionResultsWrapper | None:
     columns = [name, *factors]
     sample = utils.expect(frame[columns].dropna(), pd.DataFrame)
     if len(sample) < max(min_obs, len(columns) + 1):
@@ -64,7 +73,7 @@ def _fit(
         sample[name],
         sm.add_constant(sample[list(factors)]),
     ).fit(cov_type="HAC", cov_kwds={"maxlags": MAXLAGS})
-    return sample, result
+    return result
 
 
 def _exposure_rows(
@@ -82,10 +91,9 @@ def _exposure_rows(
 
     rows: list[dict[str, object]] = []
     for fund in funds:
-        fit = _fit(frame, name=fund, factors=factors, min_obs=min_obs)
-        if fit is None:
+        result = _fit(frame, name=fund, factors=factors, min_obs=min_obs)
+        if result is None:
             continue
-        _, result = fit
         observations = int(
             utils.as_float(result.nobs, label=f"{col.OBSERVATIONS} for {fund}")
         )
@@ -118,46 +126,28 @@ def _exposure_rows(
 
 
 def pc_exposures(
-    frame: pd.DataFrame,
+    scores: pd.DataFrame,
+    excess: pd.DataFrame,
     *,
-    funds: Sequence[str],
-    factors: Sequence[str],
     sd: pd.Series,
+    funds: Sequence[str],
+    anchor: str,
     min_obs: int,
 ) -> pd.DataFrame:
-    """Log-space fund regressions on PCs, with no cash regressor."""
+    """Log-space fund regressions on retained PC scores, with no cash regressor."""
+    factors = list(scores.columns)
     if col.CASH in factors:
         raise ValueError(f"{col.CASH!r} is already inside each cash-excess input")
+
+    sample = fund_sample(scores, excess, funds=funds, anchor=anchor)
     rows = _exposure_rows(
-        frame,
+        sample,
         funds=funds,
         factors=factors,
         sd=sd,
         min_obs=min_obs,
     )
     return pd.DataFrame(rows, columns=list(col.EXPOSURE_COLUMNS))
-
-
-def pc_study(
-    panels: Mapping[str, pd.DataFrame],
-    funds: Sequence[str],
-    *,
-    anchor: str,
-    min_obs: int,
-) -> PCStudy:
-    """Build group PCs through anchor and regress fund log cash excess on them."""
-    pca = data_factors.group_pca(panels)
-    log_funds = data_panels.log_excess(panels[col.CASH_EXCESS][list(funds)])
-    sample = _through(log_funds.join(pca.scores, how="inner"), anchor)
-    sd = factor_sds(sample, col.PC_SERIES)
-    exposures = pc_exposures(
-        sample,
-        funds=funds,
-        factors=col.PC_SERIES,
-        sd=sd,
-        min_obs=min_obs,
-    )
-    return PCStudy(pca, sd, exposures)
 
 
 def exposure_table(

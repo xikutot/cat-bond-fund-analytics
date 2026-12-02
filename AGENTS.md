@@ -5,7 +5,7 @@ This file is not a map of the current implementation; it describes how an agent 
 ## Reader
 
 - Path: Make every change clarify the reader's path from raw data to a fund decision.
-- First read: Apply a cold first-read check; re-express code that makes the reader hold several states or rules in mind.
+- First read: Apply a cold first-read check; re-express code that makes the reader hold several states or rules in mind. Names carry the meaning, and what one section hands to the next is something the reader has already seen.
 
 ## Code
 
@@ -27,4 +27,9 @@ This file is not a map of the current implementation; it describes how an agent 
 - Correction: Restate goal and constraints after correction, but restating is not permission to continue; after two rejections of the same approach, ask one precise question.
 - Friction: When a correction, rejection, surprising result, workaround, or unclear rule shows that this file did not settle the decision, surface it as it happens and add it to the review: name the trigger, classify it as `rule` if an existing rule governed the decision or `gap` if none did, name the smallest useful update.
 - Reporting: Report decisions and why; numbers are evidence, not the message.
-- Review: Before finalizing, walk every bullet in `AGENTS.md` in order (if context was compacted, reload it). For each, critically challenge your belief that the work is finished: establish how it was satisfied, violated, or why it does not apply. Look for counterevidence rather than merely confirming your own conclusions; support the assessment with evidence, not assertions. Feed the reasons and any structured open friction as JSON to `python3 agent/proof.py` on stdin (`--example` shows the input shape). Never hand-write `proof.json`, the check block, or the receipt. Critically read the generated review. If it is untruthful or identifies problems, reassess and improve the work, then submit a new review. Repeat until review is truthful and only those problems remain that must be escalated to the user. Append the final printed block with a horizontal rule to the final response.
+- Review: Before the final response, run this loop. Only step 3 can end it.
+
+    1. Walk every bullet in `AGENTS.md` in order (reload if compacted). For each, look for counterevidence that the work is finished, and record with evidence how it was satisfied, violated, or why it does not apply.
+    2. Submit the reasons and open friction to `python3 agent/proof.py` (see `--help`); never hand-write its output.
+    3. Reread your review critically. If anything is untruthful (even by omission) or a problem you can fix, fix them and return to step 1. Stop when only problems for the user remain.
+    4. Append the last receipt block printed by `proof.py` with a horizontal rule to your response.

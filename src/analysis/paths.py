@@ -15,3 +15,4 @@ PROCESSED_DATA_DIR: Path = d(DATA_DIR / "processed")
 
 NOTEBOOKS: Path = d(ROOT_DIR / "notebooks")
 FIGURES_DIR: Path = d(NOTEBOOKS / "figures")
+TABLES_DIR: Path = d(NOTEBOOKS / "tables")

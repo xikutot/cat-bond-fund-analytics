@@ -17,18 +17,30 @@ class Panel:
     frame: pd.DataFrame
 
 
-def excess(returns: pd.DataFrame, cash: pd.Series) -> pd.DataFrame:
-    """Geometrically subtract cash from each return series."""
-    aligned = cash.reindex(returns.index).add(1)
+def excess(returns: pd.DataFrame, hurdle: pd.Series) -> pd.DataFrame:
+    """Geometrically subtract a hurdle rate from each return series."""
+    aligned = hurdle.reindex(returns.index).add(1)
     return returns.add(1).div(aligned, axis="index").sub(1)
+
+
+def financing_rate(cash: pd.Series, spread: float) -> pd.Series:
+    """Monthly cash rate compounded to a year, plus the spread, back to a month."""
+    return ((1 + cash) ** 12 + spread) ** (1 / 12) - 1
 
 
 def log_excess(excess_returns: pd.DataFrame) -> pd.DataFrame:
     """Convert geometric cash excess into continuously compounded space."""
-    values = np.log1p(excess_returns)
+    values = excess_returns.map(np.log1p)
     if np.isinf(values.to_numpy(dtype=float)).any():
         raise ValueError("Cash excess must exceed -100% for a log return")
     return values
+
+
+def through(frame: pd.DataFrame, end: str | pd.Timestamp) -> pd.DataFrame:
+    """Keep the months up to and including the month of ``end``."""
+    data = frame.sort_index()
+    cutoff = pd.Timestamp(end) + pd.offsets.MonthEnd(0)
+    return data.loc[data.index <= cutoff]
 
 
 class PanelBuilder(Protocol):

@@ -15,6 +15,8 @@ from matplotlib.ticker import (
     ScalarFormatter,
 )
 
+from analysis import utils
+
 TITLE_SIZE: int = 28
 HEATMAP_CMAP: str = "RdYlGn"
 
@@ -54,6 +56,13 @@ def log_norm(values: pd.DataFrame, *, vmax: float, error: str) -> LogNorm:
     return LogNorm(vmin=float(finite.min()), vmax=vmax)
 
 
+def subplots(*, figsize: tuple[float, float]) -> tuple[Figure, Axes]:
+    """Create a figure pyplot does not track, so it shows only when displayed."""
+    fig, ax = plt.subplots(figsize=figsize)
+    plt.close(fig)
+    return fig, ax
+
+
 def lines(
     series: pd.DataFrame,
     *,
@@ -64,7 +73,7 @@ def lines(
     colors: Mapping[str, str] | None = None,
     figsize: tuple[float, float] = (15, 7),
 ) -> Figure:
-    fig, ax = plt.subplots(figsize=figsize)
+    fig, ax = subplots(figsize=figsize)
     color = None if colors is None else [colors[name] for name in series.columns]
     series.plot(ax=ax, color=color)
 
@@ -131,7 +140,7 @@ def heatmap(
         ticks=colorbar_ticks if colorbar_ticks is not None else symlog_ticks(norm),
         format=colorbar_format,
     )
-    plt.tight_layout()
+    utils.expect(ax.get_figure(root=True), Figure).tight_layout()
     return image
 
 

@@ -75,9 +75,13 @@ def _decompose(
     )
 
 
-def group_pca(panels: Mapping[str, pd.DataFrame]) -> GroupPCA:
+def group_pca(
+    panels: Mapping[str, pd.DataFrame], *, end: str | pd.Timestamp
+) -> GroupPCA:
     """Fully PCA each group of uncentered log geometric cash-excess returns."""
-    log_excess = data_panels.log_excess(factor_panel(panels))
+    log_excess = data_panels.log_excess(
+        data_panels.through(factor_panel(panels), end)
+    )
 
     inputs: list[pd.DataFrame] = []
     scores: list[pd.DataFrame] = []
@@ -88,7 +92,7 @@ def group_pca(panels: Mapping[str, pd.DataFrame]) -> GroupPCA:
         member_labels = [
             factor.label for factor in col.factors_for_group(group)
         ]
-        group_inputs = log_excess[member_labels]
+        group_inputs = utils.expect(log_excess[member_labels], pd.DataFrame)
         part_scores, part_weights, part_variance = _decompose(
             group_inputs,
             inputs=member_labels,
